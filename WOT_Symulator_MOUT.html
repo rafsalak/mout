@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOUT SIM // WOT TAKTYCZNY SYMULATOR</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Oswald:wght@400;600;700&family=Source+Code+Pro:wght@400;600&display=swap');
+
+  :root {
+    --green: #39ff14;
+    --dim-green: #1a7a0a;
+    --amber: #ffb300;
+    --red: #ff3b30;
+    --bg: #060a05;
+    --panel: #0a0f09;
+    --border: #1a2e18;
+    --text: #b8d4b0;
+    --muted: #4a6a44;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+    background-image: 
+      repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,20,0,0.15) 2px, rgba(0,20,0,0.15) 4px);
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 1px, rgba(0,0,0,0.07) 1px, rgba(0,0,0,0.07) 2px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  #boot-screen {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    transition: opacity 0.5s;
+  }
+
+  .boot-logo {
+    font-family: 'Oswald', sans-serif;
+    font-size: 3.5rem;
+    font-weight: 700;
+    color: var(--green);
+    text-shadow: 0 0 30px rgba(57,255,20,0.5), 0 0 60px rgba(57,255,20,0.2);
+    letter-spacing: 0.15em;
+    margin-bottom: 0.5rem;
+    animation: flicker 4s infinite;
+  }
+
+  .boot-sub {
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: 0.3em;
+    margin-bottom: 3rem;
+  }
+
+  .boot-log {
+    font-size: 0.75rem;
+    color: var(--dim-green);
+    text-align: left;
+    width: 500px;
+    max-width: 90vw;
+    line-height: 1.8;
+  }
+
+  .boot-log span { color: var(--green); }
+
+  .boot-bar {
+    width: 500px;
+    max-width: 90vw;
+    height: 4px;
+    background: var(--border);
+    margin-top: 1.5rem;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .boot-bar-fill {
+    height: 100%;
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+    width: 0%;
+    transition: width 0.1s;
+  }
+
+  @keyframes flicker {
+    0%,95%,97%,100% { opacity: 1; }
+    96%,98% { opacity: 0.8; }
+  }
+
+  /* MAIN LAYOUT */
+  #app {
+    display: none;
+    min-height: 100vh;
+    padding: 1rem;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .header-title {
+    font-family: 'Oswald', sans-serif;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--green);
+    letter-spacing: 0.15em;
+    text-shadow: 0 0 15px rgba(57,255,20,0.3);
+  }
+
+  .header-meta {
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6;
+  }
+
+  .header-meta .live {
+    color: var(--red);
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    grid-template-rows: auto 1fr auto;
+    gap: 1rem;
+    min-height: calc(100vh - 120px);
+  }
+
+  /* PANEL COMPONENT */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 1rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--green), transparent);
+    opacity: 0.4;
+  }
+
+  .panel-label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .panel-label::before {
+    content: '▶';
+    color: var(--green);
+    font-size: 0.5rem;
+  }
+
+  /* SITUATION PANEL */
+  .situation-panel {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .stat-block {
+    margin-bottom: 1rem;
+  }
+
+  .stat-title {
+    font-size: 0.6rem;
+    color: var(--amber);
+    letter-spacing: 0.2em;
+    margin-bottom: 0.4rem;
+    text-transform: uppercase;
+  }
+
+  .stat-item {
+    font-size: 0.72rem;
+    color: var(--text);
+    line-height: 1.7;
+    padding-left: 0.5rem;
+    border-left: 2px solid var(--dim-green);
+  }
+
+  .stat-item .val { color: var(--green); }
+  .stat-item .warn { color: var(--amber); }
+  .stat-item .crit { color: var(--red); }
+
+  /* FORCE STATUS */
+  .squad-grid {
+    display: grid;
+    gap: 0.4rem;
+  }
+
+  .squad-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.68rem;
+    padding: 0.3rem 0.5rem;
+    background: rgba(0,20,0,0.3);
+    border: 1px solid var(--border);
+    transition: border-color 0.2s;
+  }
+
+  .squad-row:hover { border-color: var(--dim-green); }
+
+  .squad-icon { color: var(--green); font-size: 0.8rem; }
+  .squad-name { flex: 1; color: var(--text); }
+  .squad-status { 
+    font-size: 0.6rem;
+    padding: 0.1rem 0.4rem;
+    background: rgba(57,255,20,0.1);
+    border: 1px solid var(--dim-green);
+    color: var(--green);
+  }
+  .squad-status.cas { 
+    background: rgba(255,59,48,0.1); 
+    border-color: var(--red);
+    color: var(--red);
+  }
+  .squad-status.pin { 
+    background: rgba(255,179,0,0.1); 
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  .hp-bar {
+    width: 50px;
+    height: 4px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .hp-fill {
+    height: 100%;
+    background: var(--green);
+    transition: width 0.5s, background 0.5s;
+  }
+  .hp-fill.med { background: var(--amber); }
+  .hp-fill.low { background: var(--red); box-shadow: 0 0 5px var(--red); }
+
+  /* LOG PANEL */
+  .log-panel {
+    grid-column: 2;
+    grid-row: 1;
+    max-height: 55vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .log-body {
+    flex: 1;
+    overflow-y: auto;
+    font-size: 0.75rem;
+    line-height: 1.8;
+    padding-right: 0.5rem;
+  }
+
+  .log-body::-webkit-scrollbar { width: 4px; }
+  .log-body::-webkit-scrollbar-track { background: var(--bg); }
+  .log-body::-webkit-scrollbar-thumb { background: var(--dim-green); }
+
+  .log-entry {
+    padding: 0.4rem 0.5rem;
+    border-left: 2px solid transparent;
+    margin-bottom: 0.25rem;
+    animation: fadeIn 0.3s ease;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } }
+
+  .log-entry.system { 
+    border-color: var(--muted); 
+    color: var(--muted);
+    font-size: 0.68rem;
+  }
+  .log-entry.situation { 
+    border-color: var(--amber); 
+    color: #d4a04a;
+    background: rgba(255,179,0,0.03);
+  }
+  .log-entry.action { 
+    border-color: var(--green); 
+    color: var(--text);
+  }
+  .log-entry.enemy { 
+    border-color: var(--red); 
+    color: #cc4444;
+    background: rgba(255,59,48,0.03);
+  }
+  .log-entry.event { 
+    border-color: #6644cc; 
+    color: #9977ff;
+    background: rgba(102,68,204,0.03);
+  }
+  .log-entry.result {
+    border-color: var(--green);
+    color: var(--green);
+    background: rgba(57,255,20,0.03);
+    font-family: 'Source Code Pro', monospace;
+  }
+
+  .log-timestamp {
+    color: var(--muted);
+    font-size: 0.62rem;
+    margin-right: 0.5rem;
+  }
+
+  /* TYPING INDICATOR */
+  .typing-indicator {
+    display: none;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.5rem;
+    color: var(--muted);
+    font-size: 0.7rem;
+  }
+  .typing-indicator.active { display: flex; }
+  .typing-dot {
+    width: 4px; height: 4px;
+    background: var(--dim-green);
+    border-radius: 50%;
+    animation: typingPulse 1s infinite;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes typingPulse { 0%,80%,100% { opacity: 0.3; } 40% { opacity: 1; } }
+
+  /* INPUT PANEL */
+  .input-panel {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .input-area {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-end;
+  }
+
+  .command-input {
+    flex: 1;
+    background: rgba(0,20,0,0.5);
+    border: 1px solid var(--border);
+    color: var(--green);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.8rem;
+    padding: 0.6rem 0.75rem;
+    resize: none;
+    min-height: 60px;
+    max-height: 120px;
+    outline: none;
+    transition: border-color 0.2s;
+    line-height: 1.5;
+  }
+
+  .command-input:focus { border-color: var(--dim-green); box-shadow: 0 0 10px rgba(57,255,20,0.05); }
+  .command-input::placeholder { color: var(--muted); font-size: 0.72rem; }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--dim-green);
+    color: var(--green);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    padding: 0.5rem 1rem;
+    cursor: pointer;
+    letter-spacing: 0.1em;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn:hover { background: rgba(57,255,20,0.1); border-color: var(--green); }
+  .btn:active { background: rgba(57,255,20,0.2); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .btn-primary {
+    border-color: var(--green);
+    background: rgba(57,255,20,0.08);
+    padding: 0.5rem 1.5rem;
+  }
+
+  .btn-danger {
+    border-color: var(--red);
+    color: var(--red);
+  }
+  .btn-danger:hover { background: rgba(255,59,48,0.1); border-color: var(--red); }
+
+  .quick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .quick-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.05em;
+  }
+  .quick-btn:hover { border-color: var(--dim-green); color: var(--text); }
+
+  /* WEATHER / CONDITIONS */
+  .conditions-bar {
+    display: flex;
+    gap: 1rem;
+    padding: 0.5rem 0.75rem;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    font-size: 0.68rem;
+    flex-wrap: wrap;
+  }
+
+  .cond-item { 
+    display: flex; 
+    align-items: center; 
+    gap: 0.4rem;
+    color: var(--muted);
+  }
+  .cond-item .cond-val { color: var(--text); }
+  .cond-item .cond-icon { color: var(--amber); }
+
+  /* PHASE / TURN */
+  .phase-block {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .phase-label {
+    font-family: 'Oswald', sans-serif;
+    font-size: 0.9rem;
+    color: var(--amber);
+    letter-spacing: 0.1em;
+  }
+
+  .turn-counter {
+    font-size: 0.7rem;
+    color: var(--muted);
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--border);
+  }
+
+  .turn-counter span { color: var(--green); }
+
+  /* START SCREEN */
+  #start-screen {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem;
+    text-align: center;
+  }
+
+  .start-title {
+    font-family: 'Oswald', sans-serif;
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--green);
+    letter-spacing: 0.15em;
+    text-shadow: 0 0 30px rgba(57,255,20,0.3);
+    margin-bottom: 0.5rem;
+  }
+
+  .start-sub {
+    color: var(--muted);
+    font-size: 0.8rem;
+    letter-spacing: 0.2em;
+    margin-bottom: 3rem;
+  }
+
+  .scenario-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+    width: 100%;
+    max-width: 900px;
+    margin-bottom: 2rem;
+  }
+
+  .scenario-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 1.25rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+  }
+  .scenario-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--green);
+    transform: scaleX(0);
+    transition: transform 0.2s;
+  }
+  .scenario-card:hover { border-color: var(--dim-green); background: rgba(57,255,20,0.03); }
+  .scenario-card:hover::after { transform: scaleX(1); }
+  .scenario-card.selected { border-color: var(--green); background: rgba(57,255,20,0.05); }
+  .scenario-card.selected::after { transform: scaleX(1); }
+
+  .sc-diff {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    margin-bottom: 0.5rem;
+  }
+  .sc-diff.easy { color: var(--green); }
+  .sc-diff.medium { color: var(--amber); }
+  .sc-diff.hard { color: var(--red); }
+
+  .sc-name {
+    font-family: 'Oswald', sans-serif;
+    font-size: 1.1rem;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+    letter-spacing: 0.08em;
+  }
+
+  .sc-desc {
+    font-size: 0.68rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .sc-tags {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-top: 0.75rem;
+  }
+
+  .sc-tag {
+    font-size: 0.58rem;
+    padding: 0.15rem 0.4rem;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+
+  /* MODAL */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 500;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.active { display: flex; }
+
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--dim-green);
+    padding: 2rem;
+    max-width: 600px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 0 40px rgba(57,255,20,0.1);
+  }
+
+  .modal h3 {
+    font-family: 'Oswald', sans-serif;
+    color: var(--green);
+    font-size: 1.2rem;
+    letter-spacing: 0.1em;
+    margin-bottom: 1rem;
+  }
+
+  .modal p {
+    font-size: 0.75rem;
+    color: var(--text);
+    line-height: 1.8;
+    margin-bottom: 0.75rem;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+    justify-content: flex-end;
+  }
+
+  /* BOTTOM BAR */
+  .bottom-bar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.65rem;
+    color: var(--muted);
+  }
+
+  /* CASUALTIES */
+  .casualty-alert {
+    display: none;
+    position: fixed;
+    top: 1rem; right: 1rem;
+    background: rgba(255,59,48,0.1);
+    border: 1px solid var(--red);
+    padding: 0.75rem 1rem;
+    color: var(--red);
+    font-size: 0.75rem;
+    z-index: 400;
+    animation: fadeIn 0.3s ease;
+    max-width: 300px;
+  }
+  .casualty-alert.show { display: block; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--dim-green); }
+
+  /* MOBILE */
+  @media (max-width: 768px) {
+    .main-grid {
+      grid-template-columns: 1fr;
+    }
+    .situation-panel {
+      grid-column: 1;
+      grid-row: auto;
+    }
+    .log-panel { max-height: 40vh; }
+    .boot-logo { font-size: 2rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- BOOT SCREEN -->
+<div id="boot-screen">
+  <div class="boot-logo">MOUT//SIM</div>
+  <div class="boot-sub">TAKTYCZNY SYMULATOR WALKI W TERENIE ZABUDOWANYM</div>
+  <div class="boot-log" id="boot-log"></div>
+  <div class="boot-bar"><div class="boot-bar-fill" id="boot-progress"></div></div>
+</div>
+
+<!-- CASUALTY ALERT -->
+<div class="casualty-alert" id="casualty-alert">
+  ⚠ STRATY W LUDZIACH — SZCZEGÓŁY W LOGU
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h3 id="modal-title">RAPORT KOŃCOWY</h3>
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button class="btn btn-danger" onclick="closeModal()">ZAMKNIJ</button>
+      <button class="btn btn-primary" onclick="newGame()">NOWA MISJA</button>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <div class="header">
+    <div class="header-title">⬛ MOUT//SIM v2.3 // WOJSKA OBRONY TERYTORIALNEJ</div>
+    <div class="header-meta">
+      <div>SYS: AKTYWNY &nbsp;|&nbsp; <span class="live">● LIVE</span></div>
+      <div id="clock">ŁADOWANIE...</div>
+    </div>
+  </div>
+
+  <!-- CONDITIONS BAR -->
+  <div class="conditions-bar" id="conditions-bar">
+    <div class="cond-item"><span class="cond-icon">🌤</span> POGODA: <span class="cond-val" id="cond-weather">—</span></div>
+    <div class="cond-item"><span class="cond-icon">👁</span> WIDZIALNOŚĆ: <span class="cond-val" id="cond-vis">—</span></div>
+    <div class="cond-item"><span class="cond-icon">🕐</span> PORA: <span class="cond-val" id="cond-time">—</span></div>
+    <div class="cond-item"><span class="cond-icon">🌡</span> TEMP: <span class="cond-val" id="cond-temp">—</span></div>
+    <div class="cond-item"><span class="cond-icon">📻</span> ŁĄCZNOŚĆ: <span class="cond-val" id="cond-radio">PEŁNA</span></div>
+  </div>
+
+  <div class="main-grid" id="main-grid">
+    
+    <!-- START SCREEN -->
+    <div id="start-screen">
+      <div class="start-title">WYBIERZ SCENARIUSZ</div>
+      <div class="start-sub">WOJSKA OBRONY TERYTORIALNEJ // ĆWICZENIA TAKTYCZNE MOUT</div>
+
+      <div class="scenario-grid" id="scenario-grid">
+        <!-- Scenarios injected by JS -->
+      </div>
+
+      <button class="btn btn-primary" id="start-btn" onclick="startGame()" disabled style="font-size:0.85rem;padding:0.75rem 2.5rem;letter-spacing:0.15em;">
+        ▶ ROZPOCZNIJ SYMULACJĘ
+      </button>
+    </div>
+
+    <!-- SITUATION PANEL (hidden until game starts) -->
+    <div class="panel situation-panel" id="situation-panel" style="display:none;">
+      <div class="panel-label">STATUS PLUTONU</div>
+
+      <div class="phase-block">
+        <div class="phase-label" id="phase-label">FAZA PLANOWANIA</div>
+        <div class="turn-counter">TURA <span id="turn-num">1</span></div>
+      </div>
+
+      <div class="stat-block">
+        <div class="stat-title">ZADANIE</div>
+        <div class="stat-item" id="mission-text">—</div>
+      </div>
+
+      <div class="stat-block">
+        <div class="stat-title">SIŁY WŁASNE</div>
+        <div class="squad-grid" id="squad-grid">
+          <!-- Squads injected -->
+        </div>
+      </div>
+
+      <div class="stat-block">
+        <div class="stat-title">WYPOSAŻENIE</div>
+        <div class="stat-item" id="equipment-text">—</div>
+      </div>
+
+      <div class="stat-block">
+        <div class="stat-title">STAN ZASOBÓW</div>
+        <div class="stat-item">AMUNICJA: <span class="val" id="ammo-status">PEŁNA</span></div>
+        <div class="stat-item">ŚRODKI OPATRUNKOWE: <span class="val" id="medical-status">KOMPLET</span></div>
+        <div class="stat-item">BATERIE/ŁĄCZNOŚĆ: <span class="val" id="battery-status">100%</span></div>
+      </div>
+
+      <div class="stat-block">
+        <div class="stat-title">ROZPOZNANIE WROGA</div>
+        <div class="stat-item" id="intel-text" style="color: var(--amber);">BRAK DANYCH</div>
+      </div>
+    </div>
+
+    <!-- LOG PANEL (hidden until game starts) -->
+    <div class="panel log-panel" id="log-panel" style="display:none;">
+      <div class="panel-label">LOG OPERACYJNY</div>
+      <div class="log-body" id="log-body">
+        <!-- Log entries -->
+      </div>
+      <div class="typing-indicator" id="typing">
+        <span style="color:var(--muted);font-size:0.68rem;">AI ANALIZUJE SYTUACJĘ</span>
+        <div class="typing-dot"></div>
+        <div class="typing-dot"></div>
+        <div class="typing-dot"></div>
+      </div>
+    </div>
+
+    <!-- INPUT PANEL (hidden until game starts) -->
+    <div class="panel input-panel" id="input-panel" style="display:none;">
+      <div class="panel-label">CENTRUM DOWODZENIA // WYDAJ ROZKAZ</div>
+      <div class="quick-actions" id="quick-actions">
+        <!-- Quick actions injected -->
+      </div>
+      <div class="input-area">
+        <textarea 
+          class="command-input" 
+          id="command-input" 
+          placeholder="Wydaj rozkaz... np. 'Drużyna 1 przesuwa się do budynku przy ul. Różanej, ubezpieczenie od południa przez Drużynę 2'"
+          onkeydown="handleKeydown(event)"
+        ></textarea>
+        <div style="display:flex;flex-direction:column;gap:0.5rem;">
+          <button class="btn btn-primary" id="send-btn" onclick="sendCommand()">WYŚLIJ ▶</button>
+          <button class="btn btn-danger" onclick="requestSitrep()">SITREP</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM BAR -->
+    <div class="bottom-bar" id="bottom-bar" style="display:none;">
+      <div>KLASYFIKACJA: SZKOLENIE // DOKUMENT ĆWICZEBNY // NIE DO UŻYTKU OPERACYJNEGO</div>
+      <div style="display:flex;gap:1rem;">
+        <button class="btn" onclick="showBriefing()">📋 BRIEFING</button>
+        <button class="btn btn-danger" onclick="endMission()">⬛ ZAKOŃCZ MISJĘ</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ============================================================
+// GAME STATE
+// ============================================================
+const STATE = {
+  scenario: null,
+  turn: 1,
+  phase: 'planning',
+  squads: [],
+  conditions: {},
+  ammo: 100,
+  medical: 100,
+  battery: 100,
+  intel: [],
+  conversationHistory: [],
+  objectives: [],
+  briefing: '',
+  gameOver: false,
+  casualties: 0
+};
+
+// ============================================================
+// SCENARIOS
+// ============================================================
+const SCENARIOS = [
+  {
+    id: 'dom',
+    name: 'OPERACJA SZARY DOM',
+    difficulty: 'easy',
+    diffLabel: 'PODSTAWOWY',
+    desc: 'Pluton WOT ma za zadanie oczyścić blok mieszkalny w małym mieście z grupy partyzantów. Teren częściowo ewakuowany. Czas działania: dzień.',
+    tags: ['WALKA W BUDYNKACH', 'POSZUKIWANIE', 'DZIEŃ'],
+    squads: [
+      { id: 'D1', name: 'DRUŻYNA 1 / SZTURM', icon: '🔴', hp: 100, soldiers: 8, status: 'GOTOWA', leader: 'kpr. Nowak' },
+      { id: 'D2', name: 'DRUŻYNA 2 / WSPARCIE', icon: '🟡', hp: 100, soldiers: 8, status: 'GOTOWA', leader: 'kpr. Wiśniewski' },
+      { id: 'D3', name: 'DRUŻYNA 3 / ZABEZPIECZ.', icon: '🟢', hp: 100, soldiers: 7, status: 'GOTOWA', leader: 'st. szer. Kowalski' },
+    ],
+    conditions: { weather: 'ZACHMURZENIE', visibility: '400m', timeOfDay: 'DZIEŃ (10:00)', temp: '+12°C' },
+    equipment: 'Karabiny MSBS, 2x PKM, Granatniki UGL, Apteczki x12, Radio x3, Lornetki x3',
+    mission: 'Oczyść blok przy ul. Różanej 5-9 z partyzantów. Minimalizuj straty wśród ludności cywilnej. Zabezpiecz zatrzymanych.',
+    intel_start: 'Szacunkowo 8-12 partyzantów. Uzbrojeni lekko, możliwe karabiny i RPG. Jeden snajper potwierdzony na dachu.'
+  },
+  {
+    id: 'most',
+    name: 'OPERACJA ŻELAZNY MOST',
+    difficulty: 'medium',
+    diffLabel: 'ZAAWANSOWANY',
+    desc: 'Utrzymanie strategicznego mostu przez 4 tury do przybycia posiłków, przy rosnącej presji partyzantów i atakach od wielu stron.',
+    tags: ['OBRONA', 'MOST', 'PRESJA CZASOWA', 'NOC'],
+    squads: [
+      { id: 'D1', name: 'DRUŻYNA 1 / PÓŁNOC', icon: '🔴', hp: 100, soldiers: 7, status: 'GOTOWA', leader: 'kpr. Zając' },
+      { id: 'D2', name: 'DRUŻYNA 2 / POŁUDNIE', icon: '🟡', hp: 100, soldiers: 7, status: 'GOTOWA', leader: 'kpr. Ptak' },
+      { id: 'D3', name: 'DRUŻYNA 3 / REZERWA', icon: '🟢', hp: 100, soldiers: 6, status: 'GOTOWA', leader: 'kpr. Wrona' },
+    ],
+    conditions: { weather: 'DESZCZ', visibility: '150m', timeOfDay: 'NOC (02:00)', temp: '+4°C' },
+    equipment: 'Karabiny MSBS, 1x PKM, NV gogle x4, Miny przeciwpiechotne x6, Granaty dymne x8, Apteczki x10',
+    mission: 'Utrzymaj most przez minimum 4 tury. Nie pozwól partyzantom przejąć przeprawy. Posiłki nadciągają.',
+    intel_start: 'Grupa 20+ partyzantów, podzielona na 2-3 elementy manewrowe. Potwierdzono posiadanie RPG i moździerza.'
+  },
+  {
+    id: 'ratusz',
+    name: 'OPERACJA CZARNY RATUSZ',
+    difficulty: 'hard',
+    diffLabel: 'EKSPERT',
+    desc: 'Odblokowanie zakładników przetrzymywanych w ratuszu miejskim. Partyzanci dobrze zorganizowani, pola minowe, snajperzy. Wymaga precyzyjnej koordynacji.',
+    tags: ['ZAKŁADNICY', 'SNAJPERZY', 'MINY', 'KOORDYNACJA'],
+    squads: [
+      { id: 'D1', name: 'DRUŻYNA 1 / SZTURM A', icon: '🔴', hp: 100, soldiers: 6, status: 'GOTOWA', leader: 'kpr. Sokół' },
+      { id: 'D2', name: 'DRUŻYNA 2 / SZTURM B', icon: '🟡', hp: 100, soldiers: 6, status: 'GOTOWA', leader: 'kpr. Ryś' },
+      { id: 'D3', name: 'DRUŻYNA 3 / WSPARCIE', icon: '🟢', hp: 100, soldiers: 8, status: 'GOTOWA', leader: 'kpr. Wilk' },
+    ],
+    conditions: { weather: 'MGŁA', visibility: '50m', timeOfDay: 'ŚWIT (05:30)', temp: '+2°C' },
+    equipment: 'Karabiny MSBS, Pistolety P99, Granatniki dymne x10, Tarcze balistyczne x2, Apteczki x15, Saperzy x2',
+    mission: 'Uwolnij 12 zakładników w ratuszu przy Placu Wolności. Zero strat wśród cywilów. Zneutralizuj ugrupowanie.',
+    intel_start: 'NIEPOTWIERDZONE: 15 partyzantów, dobrze zorganizowani. Znane pola minowe przy frontowym wejściu. 2 snajperzy na wieży.'
+  }
+];
+
+// ============================================================
+// BOOT SEQUENCE
+// ============================================================
+const bootMessages = [
+  { text: 'Inicjalizacja systemu MOUT//SIM...', delay: 200 },
+  { text: 'Ładowanie modeli taktycznych...', delay: 400 },
+  { text: 'Inicjalizacja AI OPFOR (siły przeciwnika)...', delay: 600 },
+  { text: 'Ładowanie mapy taktycznej...', delay: 800 },
+  { text: 'Kalibracja warunków atmosferycznych...', delay: 1000 },
+  { text: 'Łączenie z silnikiem symulacji...', delay: 1200 },
+  { text: '<span style="color:var(--green)">GOTOWY. WYBIERZ SCENARIUSZ.</span>', delay: 1500 },
+];
+
+async function runBoot() {
+  const log = document.getElementById('boot-log');
+  const progress = document.getElementById('boot-progress');
+  
+  for (let i = 0; i < bootMessages.length; i++) {
+    await delay(bootMessages[i].delay - (i > 0 ? bootMessages[i-1].delay : 0));
+    const line = document.createElement('div');
+    line.innerHTML = `<span style="color:var(--dim-green)">[${String(i+1).padStart(2,'0')}]</span> ${bootMessages[i].text}`;
+    log.appendChild(line);
+    progress.style.width = `${((i+1)/bootMessages.length)*100}%`;
+  }
+  
+  await delay(500);
+  document.getElementById('boot-screen').style.opacity = '0';
+  await delay(500);
+  document.getElementById('boot-screen').style.display = 'none';
+  
+  const app = document.getElementById('app');
+  app.style.display = 'block';
+  
+  renderScenarios();
+  startClock();
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ============================================================
+// CLOCK
+// ============================================================
+function startClock() {
+  setInterval(() => {
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('pl-PL');
+  }, 1000);
+}
+
+// ============================================================
+// SCENARIO SELECTION
+// ============================================================
+function renderScenarios() {
+  const grid = document.getElementById('scenario-grid');
+  grid.innerHTML = SCENARIOS.map(s => `
+    <div class="scenario-card" id="sc-${s.id}" onclick="selectScenario('${s.id}')">
+      <div class="sc-diff ${s.difficulty}">${s.diffLabel}</div>
+      <div class="sc-name">${s.name}</div>
+      <div class="sc-desc">${s.desc}</div>
+      <div class="sc-tags">${s.tags.map(t => `<span class="sc-tag">${t}</span>`).join('')}</div>
+    </div>
+  `).join('');
+}
+
+function selectScenario(id) {
+  document.querySelectorAll('.scenario-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById(`sc-${id}`).classList.add('selected');
+  STATE.scenario = SCENARIOS.find(s => s.id === id);
+  document.getElementById('start-btn').disabled = false;
+}
+
+// ============================================================
+// START GAME
+// ============================================================
+async function startGame() {
+  if (!STATE.scenario) return;
+  const s = STATE.scenario;
+  
+  // Setup state
+  STATE.squads = s.squads.map(sq => ({...sq}));
+  STATE.conditions = {...s.conditions};
+  STATE.turn = 1;
+  STATE.phase = 'planning';
+  STATE.ammo = 100;
+  STATE.medical = 100;
+  STATE.battery = 100;
+  STATE.intel = [s.intel_start];
+  STATE.gameOver = false;
+  STATE.casualties = 0;
+  STATE.conversationHistory = [];
+  
+  // Hide start screen, show panels
+  document.getElementById('start-screen').style.display = 'none';
+  ['situation-panel','log-panel','input-panel','bottom-bar'].forEach(id => {
+    document.getElementById(id).style.display = '';
+  });
+  
+  // Update UI
+  updateSituationPanel();
+  
+  // Get AI briefing
+  const systemPrompt = buildSystemPrompt();
+  STATE.conversationHistory = [];
+  
+  addLog('system', `━━━ SYMULACJA ROZPOCZĘTA: ${s.name} ━━━`);
+  addLog('system', `TURA 1 // FAZA: PLANOWANIE DZIAŁAŃ`);
+  
+  setTyping(true);
+  
+  const briefingPrompt = `Zacznij symulację. Przedstaw szczegółową sytuację zastana dla scenariusza "${s.name}". Opisz:
+1. Sytuację taktyczną (co wiadomo, co dzieje się na terenie)
+2. Warunki (pogoda, pora dnia, widoczność)  
+3. Zadanie plutonu WOT
+4. Dostępne siły i środki
+5. Znane dane o wrogu (intel)
+6. Pierwsze sugestie działań (możliwości do wyboru)
+
+Pisz w stylu meldunku operacyjnego, po polsku. Bądź konkretny i taktyczny. Zakończ pytaniem "Co rozkazuje Dowódca?"`;
+
+  const response = await callClaude(systemPrompt, briefingPrompt);
+  setTyping(false);
+  
+  STATE.briefing = response;
+  STATE.conversationHistory.push({ role: 'user', content: briefingPrompt });
+  STATE.conversationHistory.push({ role: 'assistant', content: response });
+  
+  addLog('situation', response);
+  
+  // Setup quick actions
+  renderQuickActions(s.id);
+}
+
+function buildSystemPrompt() {
+  const s = STATE.scenario;
+  return `Jesteś zaawansowanym symulatorem taktycznym walki w terenie zabudowanym (MOUT) dla Wojsk Obrony Terytorialnej (WOT).
+
+SCENARIUSZ: ${s.name}
+ZADANIE: ${s.mission}
+SIŁY WOT:
+${STATE.squads.map(sq => `- ${sq.name}: ${sq.soldiers} żołnierzy, dowódca ${sq.leader}, HP: ${sq.hp}%`).join('\n')}
+WYPOSAŻENIE: ${s.equipment}
+WARUNKI: Pogoda: ${s.conditions.weather}, Widzialność: ${s.conditions.visibility}, Pora: ${s.conditions.timeOfDay}, Temp: ${s.conditions.temp}
+INTEL STARTOWY: ${s.intel_start}
+
+ZASADY GRY:
+- Symuluj realistycznie działania partyzantów (OPFOR) odpowiadając na decyzje gracza
+- Po każdej tura gracza symuluj reakcję OPFOR, losowe zdarzenia, zmiany warunków
+- Śledź stan jednostek, amunicji, rannych
+- Jeśli działania gracza są taktycznie błędne, OPFOR to wykorzystuje
+- Raportuj straty obustronnie
+- Opisuj środowisko, hałasy, zagrożenia
+- Zmieniaj warunki pogodowe co kilka tur
+- Informuj o: strzałach, wybuchach, ruchach OPFOR, cywilach, minach, snajperach
+- Stan HP drużyn aktualizuj: [D1:XX%] [D2:XX%] [D3:XX%] na końcu każdej odpowiedzi
+- Ammo: [AMMO:XX%], Medyki: [MED:XX%]
+- Stosuj polską terminologię wojskową
+- Po 8-12 turach symulacja kończy się (misja zakończona lub porażka)
+- Format odpowiedzi: MELDUNEK SYTUACYJNY, potem co zrobił OPFOR, potem pytanie "Co rozkazuje Dowódca?"`;
+}
+
+// ============================================================
+// SEND COMMAND
+// ============================================================
+async function sendCommand() {
+  const input = document.getElementById('command-input');
+  const cmd = input.value.trim();
+  if (!cmd || STATE.gameOver) return;
+  
+  input.value = '';
+  input.style.height = 'auto';
+  
+  STATE.turn++;
+  document.getElementById('turn-num').textContent = STATE.turn;
+  
+  addLog('action', `[ROZKAZ / TURA ${STATE.turn}]: ${cmd}`);
+  
+  setTyping(true);
+  document.getElementById('send-btn').disabled = true;
+  
+  const systemPrompt = buildSystemPrompt();
+  STATE.conversationHistory.push({ role: 'user', content: cmd });
+  
+  const response = await callClaude(systemPrompt, null, STATE.conversationHistory);
+  
+  setTyping(false);
+  document.getElementById('send-btn').disabled = false;
+  
+  STATE.conversationHistory.push({ role: 'assistant', content: response });
+  
+  // Parse state updates from response
+  parseStateFromResponse(response);
+  
+  // Determine log type
+  const hasEnemy = response.includes('strzał') || response.includes('ogień') || response.includes('atak') || response.includes('ranni');
+  addLog(hasEnemy ? 'enemy' : 'result', response);
+  
+  updateSituationPanel();
+  
+  // Check end conditions
+  if (response.toLowerCase().includes('misja zakończona') || response.toLowerCase().includes('symulacja zakończona') || STATE.turn > 12) {
+    await delay(1000);
+    endMission(true);
+  }
+}
+
+function parseStateFromResponse(text) {
+  // Parse HP values
+  const hpMatch = text.match(/\[D1:(\d+)%\].*?\[D2:(\d+)%\].*?\[D3:(\d+)%\]/);
+  if (hpMatch) {
+    if (STATE.squads[0]) STATE.squads[0].hp = parseInt(hpMatch[1]);
+    if (STATE.squads[1]) STATE.squads[1].hp = parseInt(hpMatch[2]);
+    if (STATE.squads[2]) STATE.squads[2].hp = parseInt(hpMatch[3]);
+  }
+  
+  // Parse ammo
+  const ammoMatch = text.match(/\[AMMO:(\d+)%\]/);
+  if (ammoMatch) STATE.ammo = parseInt(ammoMatch[1]);
+  
+  // Parse medical
+  const medMatch = text.match(/\[MED:(\d+)%\]/);
+  if (medMatch) STATE.medical = parseInt(medMatch[1]);
+  
+  // Update squad statuses
+  STATE.squads.forEach(sq => {
+    if (sq.hp > 70) sq.status = 'GOTOWA';
+    else if (sq.hp > 40) sq.status = 'OSŁ.';
+    else if (sq.hp > 10) sq.status = 'CIĘŻKIE STR.';
+    else sq.status = 'DEZAKT.';
+  });
+  
+  // Check casualties
+  const hasNewCasualties = text.match(/rann|poległ|straty|KIA|WIA/i);
+  if (hasNewCasualties) {
+    showCasualtyAlert();
+  }
+}
+
+// ============================================================
+// SITREP
+// ============================================================
+async function requestSitrep() {
+  if (STATE.gameOver) return;
+  addLog('system', '[ŻĄDANIE SITREP]');
+  setTyping(true);
+  document.getElementById('send-btn').disabled = true;
+  
+  const prompt = 'Podaj pełny SITREP (Situation Report): stan wszystkich drużyn, pozycje, stan amunicji i medyków, ostatnie działania OPFOR, ocena zagrożeń, rekomendacje. Użyj formatu wojskowego.';
+  STATE.conversationHistory.push({ role: 'user', content: prompt });
+  
+  const response = await callClaude(buildSystemPrompt(), null, STATE.conversationHistory);
+  STATE.conversationHistory.push({ role: 'assistant', content: response });
+  
+  setTyping(false);
+  document.getElementById('send-btn').disabled = false;
+  addLog('situation', response);
+}
+
+// ============================================================
+// CLAUDE API CALL
+// ============================================================
+async function callClaude(systemPrompt, userMessage, history) {
+  try {
+    let messages;
+    if (history && history.length > 0) {
+      messages = history;
+    } else {
+      messages = [{ role: 'user', content: userMessage }];
+    }
+    
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: systemPrompt,
+        messages: messages
+      })
+    });
+    
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error?.message || 'API Error');
+    }
+    
+    const data = await response.json();
+    return data.content[0]?.text || 'Brak odpowiedzi z systemu.';
+  } catch (err) {
+    console.error('Claude API error:', err);
+    return `[BŁĄD ŁĄCZNOŚCI]: ${err.message}. Sprawdź połączenie z AI.`;
+  }
+}
+
+// ============================================================
+// UI UPDATES
+// ============================================================
+function updateSituationPanel() {
+  const s = STATE.scenario;
+  if (!s) return;
+  
+  // Mission
+  document.getElementById('mission-text').textContent = s.mission;
+  
+  // Equipment
+  document.getElementById('equipment-text').textContent = s.equipment;
+  
+  // Conditions
+  document.getElementById('cond-weather').textContent = STATE.conditions.weather;
+  document.getElementById('cond-vis').textContent = STATE.conditions.visibility;
+  document.getElementById('cond-time').textContent = STATE.conditions.timeOfDay;
+  document.getElementById('cond-temp').textContent = STATE.conditions.temp;
+  
+  // Resources
+  const ammoEl = document.getElementById('ammo-status');
+  ammoEl.textContent = STATE.ammo + '%';
+  ammoEl.className = 'val' + (STATE.ammo < 30 ? ' crit' : STATE.ammo < 60 ? ' warn' : '');
+  
+  const medEl = document.getElementById('medical-status');
+  medEl.textContent = STATE.medical + '%';
+  medEl.className = 'val' + (STATE.medical < 30 ? ' crit' : STATE.medical < 60 ? ' warn' : '');
+  
+  // Squads
+  const grid = document.getElementById('squad-grid');
+  grid.innerHTML = STATE.squads.map(sq => {
+    const hpClass = sq.hp > 70 ? '' : sq.hp > 40 ? ' med' : ' low';
+    const statusClass = sq.status === 'GOTOWA' ? '' : sq.status.includes('STR') ? ' cas' : ' pin';
+    return `
+      <div class="squad-row">
+        <span class="squad-icon">${sq.icon}</span>
+        <div style="flex:1">
+          <div class="squad-name">${sq.name}</div>
+          <div style="font-size:0.6rem;color:var(--muted)">${sq.leader} | ${sq.soldiers} żołn.</div>
+        </div>
+        <div class="hp-bar"><div class="hp-fill${hpClass}" style="width:${sq.hp}%"></div></div>
+        <span class="squad-status${statusClass}">${sq.status}</span>
+      </div>
+    `;
+  }).join('');
+  
+  // Intel
+  if (STATE.intel.length > 0) {
+    document.getElementById('intel-text').textContent = STATE.intel[STATE.intel.length-1];
+  }
+}
+
+function addLog(type, text) {
+  const body = document.getElementById('log-body');
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${type}`;
+  const time = new Date().toLocaleTimeString('pl-PL', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  
+  // Strip status codes from display
+  let displayText = text.replace(/\[D\d:\d+%\]/g, '').replace(/\[AMMO:\d+%\]/g, '').replace(/\[MED:\d+%\]/g, '').trim();
+  
+  entry.innerHTML = `<span class="log-timestamp">${time}</span>${displayText}`;
+  body.appendChild(entry);
+  body.scrollTop = body.scrollHeight;
+}
+
+function setTyping(active) {
+  document.getElementById('typing').className = 'typing-indicator' + (active ? ' active' : '');
+}
+
+function renderQuickActions(scenarioId) {
+  const actions = {
+    'dom': ['Rekonesans', 'Koordynacja ognia', 'Ewakuacja rannych', 'Wejście do budynku', 'Ubezpieczenie pozycji', 'Żądaj wsparcia'],
+    'most': ['Zorganizuj obronę', 'Postaw zapory', 'Rozstaw karabiny', 'Wycofaj się taktycznie', 'Kontruderzenie', 'Żądaj odwrotu'],
+    'ratusz': ['Rekonesans snajpera', 'Ruch osłaniany', 'Wejście dymem', 'Negocjacje', 'Szturm natychmiastowy', 'Rozpoznanie min']
+  };
+  
+  const btns = (actions[scenarioId] || ['Rekonesans','Atak','Obrona','SITREP']).map(a =>
+    `<button class="quick-btn" onclick="quickAction('${a}')">${a.toUpperCase()}</button>`
+  ).join('');
+  
+  document.getElementById('quick-actions').innerHTML = btns;
+}
+
+function quickAction(action) {
+  document.getElementById('command-input').value = action + ': ';
+  document.getElementById('command-input').focus();
+}
+
+function showCasualtyAlert() {
+  const alert = document.getElementById('casualty-alert');
+  alert.classList.add('show');
+  setTimeout(() => alert.classList.remove('show'), 4000);
+}
+
+// ============================================================
+// END MISSION
+// ============================================================
+async function endMission(auto = false) {
+  STATE.gameOver = true;
+  setTyping(true);
+  
+  const prompt = `Zakończ symulację. Podaj kompletny RAPORT KOŃCOWY MISJI zawierający:
+1. Wynik misji (SUKCES/CZĘŚCIOWY SUKCES/PORAŻKA)
+2. Straty własne i OPFOR  
+3. Osiągnięte cele
+4. Błędy taktyczne popełnione przez dowódcę
+5. Rekomendacje szkoleniowe
+6. Ocena ogólna dowodzenia (skala 1-10)`;
+  
+  STATE.conversationHistory.push({ role: 'user', content: prompt });
+  const report = await callClaude(buildSystemPrompt(), null, STATE.conversationHistory);
+  setTyping(false);
+  
+  addLog('system', '━━━ MISJA ZAKOŃCZONA ━━━');
+  
+  document.getElementById('modal-title').textContent = '📋 RAPORT KOŃCOWY';
+  document.getElementById('modal-body').innerHTML = `<p style="white-space:pre-wrap;font-size:0.75rem;line-height:1.8">${report}</p>`;
+  document.getElementById('modal').classList.add('active');
+}
+
+function showBriefing() {
+  document.getElementById('modal-title').textContent = '📋 BRIEFING OPERACYJNY';
+  document.getElementById('modal-body').innerHTML = `<p style="white-space:pre-wrap;font-size:0.75rem;line-height:1.8">${STATE.briefing || 'Brak danych briefingu.'}</p>`;
+  document.getElementById('modal').classList.add('active');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('active');
+}
+
+function newGame() {
+  closeModal();
+  location.reload();
+}
+
+// ============================================================
+// KEYBOARD
+// ============================================================
+function handleKeydown(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendCommand();
+  }
+}
+
+// ============================================================
+// INIT
+// ============================================================
+runBoot();
+</script>
+</body>
+</html>
